@@ -29,7 +29,6 @@ public:
 
 private:
   SqliteConfig conf;
-  int getOpenModeFlags() const;
 };
 
 }; // namespace db

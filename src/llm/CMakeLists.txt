@@ -16,10 +16,13 @@ FetchContent_Declare(cpp-httplib
 
 FetchContent_MakeAvailable(cpp-httplib)
 
+find_package(CURL REQUIRED)
+
 add_executable(test ollama_test.cpp)
 
 target_link_libraries(test
   PRIVATE
   nlohmann_json::nlohmann_json
   httplib::httplib
+  CURL::libcurl
 )

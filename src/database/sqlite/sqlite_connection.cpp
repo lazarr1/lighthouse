@@ -4,6 +4,7 @@
 
 #include "i_connection.hpp"
 #include "sqlite_connection.hpp"
+#include "sqlite_util.hpp"
 
 namespace db {
 namespace {
@@ -84,6 +85,13 @@ Result<void> SqliteConnection::commit() {
   return {};
 }
 
+Result<void> SqliteConnection::commit() {
+  if (sqlite3_get_autocommit(db_.get()))
+    return std::unexpected(DbError(DbErrorCode::NoTransactionPresent));
+
+  return exec(db_.get(), "COMMIT", DbErrorCode::CommitFailed);
+}
+
 Result<void> SqliteConnection::rollback() {
   if (sqlite3_get_autocommit(db_.get())) {
     return std::unexpected(DbError(DbErrorCode::NoTransactionPresent));
@@ -151,6 +159,5 @@ Result<QueryPage> SqliteConnection::execute(Command cmd) {
 }
 
 // AsyncResult<QueryPage> SqliteConnection::query(QuerySpec spec) {}
-// AsyncResult<CommandResult> SqliteConnection::execute(Command cmd) {}
 
 }; // namespace db

@@ -28,10 +28,18 @@ int main() {
 
   // 1. Build the JSON payload
   json payload = {
-      {"model", "llama3.2"},
-      {"prompt", "Explain pointers in C++ in two sentences."},
+      {"model", "qwen3:8b"},
+      {"prompt", "explain pointers in c++"},
       {"stream",
-       false} // Set to false to get the full response in one JSON object
+       false}, // Set to false to get the full response in one JSON object
+      {"think", false}, // Skip the reasoning phase on thinking models (qwen3)
+      {"options",
+       {
+           {"temperature", 0.2}, // lower = more deterministic
+           {"num_ctx", 8192},    // context window in tokens
+           {"num_predict", 256}, // max tokens to generate
+                                 // {"seed", 42},         // reproducible output
+       }},
   };
   std::string payloadStr = payload.dump();
 

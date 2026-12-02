@@ -12,6 +12,8 @@ enum class DbErrorCode {
   FailedToOpenDatabase,
   UnknownOpenType,
   CommandFailed,
+  CommitFailed,
+  RollbackFailed,
 
   UnableToStartTransaction,
   UnknownTransactionType,

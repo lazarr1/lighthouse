@@ -9,13 +9,25 @@
 
 namespace db {
 
-SqliteDatabase::SqliteDatabase(const SqliteConfig conf)
-    : conf(conf) {}
+static int getOpenModeFlags(const SqliteConfig conf) {
+  switch (conf.openMode) {
+  case OpenMode::ReadOnly:
+    return SQLITE_OPEN_READONLY;
+  case OpenMode::ReadWrite:
+    return SQLITE_OPEN_READWRITE;
+  case OpenMode::ReadWriteCreate:
+    return SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE;
+  default:
+    return SQLITE_OPEN_READONLY;
+  }
+}
+
+SqliteDatabase::SqliteDatabase(const SqliteConfig conf) : conf(conf) {}
 
 Result<std::unique_ptr<iConnection>> SqliteDatabase::open() const {
   sqlite3 *db = nullptr;
 
-  const int openModeFlags = getOpenModeFlags();
+  const int openModeFlags = getOpenModeFlags(conf);
 
   // Initialised an immediately pass into smart pointer. sqlite3_open can fail
   // and still return a non-null handle.
@@ -50,19 +62,6 @@ const Capabilities SqliteDatabase::getCapabilities() const {
                       .readsDuringWrite = false,
                       .maxConcurrentWriters = 0},
   };
-}
-
-int SqliteDatabase::getOpenModeFlags() const {
-  switch (conf.openMode) {
-  case OpenMode::ReadOnly:
-    return SQLITE_OPEN_READONLY;
-  case OpenMode::ReadWrite:
-    return SQLITE_OPEN_READWRITE;
-  case OpenMode::ReadWriteCreate:
-    return SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE;
-  default:
-    return SQLITE_OPEN_READONLY;
-  }
 }
 
 } // namespace db
