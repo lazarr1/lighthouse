@@ -31,9 +31,9 @@ lighthouse_emit_artifacts(db_engine_lib)
 
 target_sources(db_engine_lib
   PRIVATE
-    src/result.cpp
     sqlite/sqlite_database.cpp
     sqlite/sqlite_connection.cpp
+    sqlite/sqlite_util.cpp
     sqlite/internal/sqlite_lib.cpp
 
   PUBLIC

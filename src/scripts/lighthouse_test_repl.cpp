@@ -32,7 +32,7 @@ int main(int argc, char *argv[]) {
     db::Command command(line);
     auto resp = connection->execute(command);
     if (!resp) {
-      std::cout << resp.error().message.value() << std::endl;
+      std::cout << db::describe(resp.error()) << std::endl;
       continue;
     }
 

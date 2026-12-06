@@ -34,7 +34,8 @@ Result<value> readColumn(sqlite3_stmt *statement, const int column) {
     return value{std::string(text ? text : "")};
   }
   default:
-    return std::unexpected(DbError(DbErrorCode::NotImplemented));
+    return fail(DbErrc::NotSupported, "read column",
+                "BLOB columns are not supported");
   }
 }
 
@@ -45,26 +46,25 @@ SqliteConnection::SqliteConnection(SqliteHandle db)
 
 Result<void> SqliteConnection::beginTransaction(TransactionMode mode) {
   if (!sqlite3_get_autocommit(db_.get())) {
-    return std::unexpected(DbError(DbErrorCode::TransactionAlreadyStarted));
+    return fail(DbErrc::FailedPrecondition, "begin transaction",
+                "transaction already started");
   }
 
-  int result = 0;
+  const char *sql = nullptr;
   switch (mode) {
-  case (TransactionMode::ReadOnly): {
-    result = sqlite3_exec(db_.get(), "BEGIN DEFERRED;", NULL, NULL, NULL);
+  case TransactionMode::ReadOnly:
+    sql = "BEGIN DEFERRED;";
     break;
-  };
-  case (TransactionMode::ReadWrite): {
-    result = sqlite3_exec(db_.get(), "BEGIN IMMEDIATE;", NULL, NULL, NULL);
+  case TransactionMode::ReadWrite:
+    sql = "BEGIN IMMEDIATE;";
     break;
-  };
   default:
-    return std::unexpected(DbError(DbErrorCode::UnknownTransactionType));
-  };
+    return fail(DbErrc::InvalidArgument, "begin transaction",
+                "unknown transaction mode");
+  }
 
-  if (result != SQLITE_OK) {
-    return std::unexpected(DbError(DbErrorCode::UnableToStartTransaction,
-                                   result, sqlite3_errmsg(db_.get())));
+  if (auto begun = exec(db_.get(), sql, "begin transaction"); !begun) {
+    return begun;
   }
 
   transactionMode_ = mode;
@@ -73,50 +73,29 @@ Result<void> SqliteConnection::beginTransaction(TransactionMode mode) {
 
 Result<void> SqliteConnection::commit() {
   if (sqlite3_get_autocommit(db_.get())) {
-    return std::unexpected(DbError(DbErrorCode::NoTransactionPresent));
+    return fail(DbErrc::FailedPrecondition, "commit",
+                "no transaction present");
   }
-
-  const int result = sqlite3_exec(db_.get(), "COMMIT", NULL, NULL, NULL);
-  if (result != SQLITE_OK) {
-    return std::unexpected(DbError(DbErrorCode::UnableToStartTransaction,
-                                   result, sqlite3_errmsg(db_.get())));
-  }
-
-  return {};
-}
-
-Result<void> SqliteConnection::commit() {
-  if (sqlite3_get_autocommit(db_.get()))
-    return std::unexpected(DbError(DbErrorCode::NoTransactionPresent));
-
-  return exec(db_.get(), "COMMIT", DbErrorCode::CommitFailed);
+  return exec(db_.get(), "COMMIT;", "commit");
 }
 
 Result<void> SqliteConnection::rollback() {
   if (sqlite3_get_autocommit(db_.get())) {
-    return std::unexpected(DbError(DbErrorCode::NoTransactionPresent));
+    return fail(DbErrc::FailedPrecondition, "rollback",
+                "no transaction present");
   }
-
   // TODO: transactions with savepoints
-  const int result = sqlite3_exec(db_.get(), "ROLLBACK", NULL, NULL, NULL);
-  if (result != SQLITE_OK) {
-    return std::unexpected(DbError(DbErrorCode::UnableToStartTransaction,
-                                   result, sqlite3_errmsg(db_.get())));
-  }
-
-  return {};
+  return exec(db_.get(), "ROLLBACK;", "rollback");
 }
 
 Result<QueryPage> SqliteConnection::execute(Command cmd) {
-
   sqlite3_stmt *rawStatement = nullptr;
   const int prepareResult = sqlite3_prepare_v2(db_.get(), cmd.command.c_str(),
                                                -1, &rawStatement, nullptr);
   SqliteStatement statement(rawStatement);
 
   if (prepareResult != SQLITE_OK) {
-    return std::unexpected(DbError(DbErrorCode::CommandFailed, prepareResult,
-                                   sqlite3_errmsg(db_.get())));
+    return fail(sqliteError(db_.get(), "execute", prepareResult));
   }
 
   if (!statement) {
@@ -139,23 +118,17 @@ Result<QueryPage> SqliteConnection::execute(Command cmd) {
       return page;
     }
     if (stepResult != SQLITE_ROW) {
-      return std::unexpected(DbError(DbErrorCode::CommandFailed, stepResult,
-                                     sqlite3_errmsg(db_.get())));
+      return fail(sqliteError(db_.get(), "execute", stepResult));
     }
 
     row resultRow{.id = resultRowId++, .values = {}};
     resultRow.values.reserve(static_cast<std::size_t>(columnCount));
     for (int column = 0; column < columnCount; ++column) {
-      auto columnValue = readColumn(statement.get(), column);
-      if (!columnValue) {
-        return std::unexpected(columnValue.error());
-      }
-      resultRow.values.push_back(std::move(*columnValue));
+      DB_TRY(columnValue, readColumn(statement.get(), column));
+      resultRow.values.push_back(std::move(columnValue));
     }
     page.rows.push_back(std::move(resultRow));
   }
-
-  return page;
 }
 
 // AsyncResult<QueryPage> SqliteConnection::query(QuerySpec spec) {}

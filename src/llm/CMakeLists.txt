@@ -18,9 +18,9 @@ FetchContent_MakeAvailable(cpp-httplib)
 
 find_package(CURL REQUIRED)
 
-add_executable(test ollama_test.cpp)
+add_executable(ollama_test ollama_test.cpp)
 
-target_link_libraries(test
+target_link_libraries(ollama_test
   PRIVATE
   nlohmann_json::nlohmann_json
   httplib::httplib

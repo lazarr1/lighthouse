@@ -3,6 +3,7 @@
 #include "internal/sqlite_lib.hpp"
 #include "result.hpp"
 #include "sqlite_connection.hpp"
+#include "sqlite_util.hpp"
 
 #include <expected>
 #include <sqlite3.h>
@@ -36,9 +37,7 @@ Result<std::unique_ptr<iConnection>> SqliteDatabase::open() const {
   SqliteHandle dbHndlr{db};
 
   if (result != SQLITE_OK) {
-    return std::unexpected(
-        DbError(DbErrorCode::FailedToOpenDatabase, result,
-                db ? sqlite3_errmsg(db) : sqlite3_errstr(result)));
+    return fail(sqliteError(db, "open", result));
   }
 
   return std::make_unique<SqliteConnection>(std::move(dbHndlr));

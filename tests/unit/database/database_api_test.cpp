@@ -45,7 +45,8 @@ TEST(SqliteConnectionTest, RejectsSecondTransactionWhileOneIsActive) {
   const auto result = connection->beginTransaction(db::TransactionMode::ReadWrite);
 
   ASSERT_FALSE(result.has_value());
-  EXPECT_EQ(result.error().ec, db::DbErrorCode::TransactionAlreadyStarted);
+  EXPECT_EQ(result.error().code, db::DbErrc::FailedPrecondition);
+  EXPECT_EQ(result.error().message, "transaction already started");
   EXPECT_TRUE(connection->rollback().has_value());
 }
 
@@ -57,9 +58,11 @@ TEST(SqliteConnectionTest, RejectsCommitAndRollbackWithoutTransaction) {
   const auto rollback = connection->rollback();
 
   ASSERT_FALSE(commit.has_value());
-  EXPECT_EQ(commit.error().ec, db::DbErrorCode::NoTransactionPresent);
+  EXPECT_EQ(commit.error().code, db::DbErrc::FailedPrecondition);
+  EXPECT_EQ(commit.error().context, "commit");
   ASSERT_FALSE(rollback.has_value());
-  EXPECT_EQ(rollback.error().ec, db::DbErrorCode::NoTransactionPresent);
+  EXPECT_EQ(rollback.error().code, db::DbErrc::FailedPrecondition);
+  EXPECT_EQ(rollback.error().context, "rollback");
 }
 
 TEST(SqliteConnectionTest, RejectsInvalidTransactionMode) {
@@ -70,7 +73,7 @@ TEST(SqliteConnectionTest, RejectsInvalidTransactionMode) {
       connection->beginTransaction(static_cast<db::TransactionMode>(-1));
 
   ASSERT_FALSE(result.has_value());
-  EXPECT_EQ(result.error().ec, db::DbErrorCode::UnknownTransactionType);
+  EXPECT_EQ(result.error().code, db::DbErrc::InvalidArgument);
 }
 
 TEST(SqliteConnectionTest, ResetsTransactionStateAfterCommitAndRollback) {
@@ -107,8 +110,44 @@ TEST(SqliteConnectionTest, ReportsInvalidCommands) {
   const auto result = connection->execute({.command = "not valid sql"});
 
   ASSERT_FALSE(result.has_value());
-  EXPECT_EQ(result.error().ec, db::DbErrorCode::CommandFailed);
-  EXPECT_TRUE(result.error().isNativeError);
+  EXPECT_EQ(result.error().code, db::DbErrc::InvalidArgument);
+  EXPECT_EQ(result.error().context, "execute");
+  EXPECT_TRUE(result.error().nativeCode.has_value());
+  EXPECT_FALSE(result.error().message.empty());
+}
+
+TEST(SqliteConnectionTest, MapsConstraintFailuresToBackendNeutralCode) {
+  auto connection = openInMemoryConnection();
+  ASSERT_NE(connection, nullptr);
+  ASSERT_TRUE(
+      connection->execute({.command = "CREATE TABLE t (id INTEGER PRIMARY KEY);"}).has_value());
+  ASSERT_TRUE(connection->execute({.command = "INSERT INTO t VALUES (1);"}).has_value());
+
+  const auto result = connection->execute({.command = "INSERT INTO t VALUES (1);"});
+
+  ASSERT_FALSE(result.has_value());
+  EXPECT_EQ(result.error().code, db::DbErrc::ConstraintViolation);
+}
+
+TEST(SqliteConnectionTest, ReportsUnsupportedColumnTypeWithDescription) {
+  auto connection = openInMemoryConnection();
+  ASSERT_NE(connection, nullptr);
+
+  const auto result = connection->execute({.command = "SELECT x'00';"});
+
+  ASSERT_FALSE(result.has_value());
+  EXPECT_EQ(result.error().code, db::DbErrc::NotSupported);
+  EXPECT_FALSE(result.error().nativeCode.has_value());
+  EXPECT_EQ(db::describe(result.error()), "read column: BLOB columns are not supported");
+}
+
+TEST(DbErrorTest, DescribeIsNeverEmpty) {
+  EXPECT_EQ(db::describe(db::DbError{.code = db::DbErrc::Busy}), "database busy");
+  EXPECT_EQ(db::describe(db::DbError{.code = db::DbErrc::InvalidArgument,
+                                     .context = "execute",
+                                     .message = "near \"x\": syntax error",
+                                     .nativeCode = 1}),
+            "execute: near \"x\": syntax error (native code 1)");
 }
 
 } // namespace
