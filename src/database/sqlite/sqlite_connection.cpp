@@ -1,6 +1,8 @@
 #include <sqlite3.h>
 
 #include <memory>
+#include <ranges>
+#include <vector>
 
 #include "i_connection.hpp"
 #include "sqlite_connection.hpp"
@@ -9,15 +11,8 @@
 namespace db {
 namespace {
 
-struct SqliteStatementCloser {
-  void operator()(sqlite3_stmt *statement) const noexcept {
-    if (statement) {
-      sqlite3_finalize(statement);
-    }
-  }
-};
-
-using SqliteStatement = std::unique_ptr<sqlite3_stmt, SqliteStatementCloser>;
+using SqliteStatement =
+    std::unique_ptr<sqlite3_stmt, CDeleter<sqlite3_finalize>>;
 
 Result<value> readColumn(sqlite3_stmt *statement, const int column) {
   switch (sqlite3_column_type(statement, column)) {
@@ -104,12 +99,9 @@ Result<QueryPage> SqliteConnection::execute(Command cmd) {
 
   const int columnCount = sqlite3_column_count(statement.get());
   QueryPage page;
-  if (columnCount > 0) {
-    page.columns.reserve(static_cast<std::size_t>(columnCount));
-    for (int column = 0; column < columnCount; ++column) {
-      page.columns.push_back(static_cast<columnId>(column));
-    }
-  }
+  page.columns =
+      std::views::iota(columnId{0}, static_cast<columnId>(columnCount)) |
+      std::ranges::to<std::vector>();
 
   rowId resultRowId = 0;
   for (;;) {

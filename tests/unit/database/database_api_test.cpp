@@ -150,4 +150,12 @@ TEST(DbErrorTest, DescribeIsNeverEmpty) {
             "execute: near \"x\": syntax error (native code 1)");
 }
 
+TEST(ValueTest, ToStringHandlesEveryAlternative) {
+  EXPECT_EQ(db::toString(db::value{}), "NULL");
+  EXPECT_EQ(db::toString(db::value{std::string("Ada")}), "Ada");
+  EXPECT_EQ(db::toString(db::value{std::int64_t{7}}), "7");
+  EXPECT_EQ(db::toString(db::value{3.5}), "3.5");
+  EXPECT_EQ(db::toString(db::value{true}), "true");
+}
+
 } // namespace

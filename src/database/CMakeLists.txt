@@ -35,6 +35,7 @@ target_sources(db_engine_lib
     sqlite/sqlite_connection.cpp
     sqlite/sqlite_util.cpp
     sqlite/internal/sqlite_lib.cpp
+    src/value.cpp
 
   PUBLIC
     FILE_SET HEADERS

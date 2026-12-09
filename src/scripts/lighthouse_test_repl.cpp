@@ -3,7 +3,6 @@
 #include "sqlite_connection.hpp"
 #include <iostream>
 #include <string>
-#include <variant>
 
 int main(int argc, char *argv[]) {
 
@@ -36,21 +35,9 @@ int main(int argc, char *argv[]) {
       continue;
     }
 
-    auto page = (*resp);
-    if (!page.rows.empty()) {
-      auto rows = page.rows;
-      for (auto &col : rows) {
-        for (db::value &val : col.values) {
-          if (std::holds_alternative<double>(val)) {
-            std::cout << std::get<double>(val) << std::endl;
-          } else if (std::holds_alternative<std::string>(val)) {
-            std::cout << std::get<std::string>(val) << std::endl;
-          } else if (std::holds_alternative<std::int64_t>(val)) {
-            std::cout << std::get<std::int64_t>(val) << std::endl;
-          } else {
-            std::cout << "unhandled cout type" << std::endl;
-          }
-        }
+    for (const auto &row : resp->rows) {
+      for (const db::value &val : row.values) {
+        std::cout << db::toString(val) << std::endl;
       }
     }
   }

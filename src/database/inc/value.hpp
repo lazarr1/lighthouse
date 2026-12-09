@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
 #include <variant>
 
@@ -10,4 +11,6 @@ using value = std::variant<std::monostate, // SQL NULL
                            // Timestamp
                            >;
 
-};
+std::string toString(const value &v);
+
+} // namespace db
